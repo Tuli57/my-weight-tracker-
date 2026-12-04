@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f4ef">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="My Weight">
+<link rel="manifest" href="manifest.json">
+<title>My Weight Tracker</title>
+<style>
+:root{--bg:#f7f4ef;--card:#fff;--ink:#28251f;--muted:#777168;--accent:#557b65;--line:#e9e3da}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+main{max-width:520px;margin:0 auto;padding:22px 0 36px}h1{font-size:28px;margin:4px 0}p{color:var(--muted);margin:6px 0 18px}.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:17px;margin:13px 0;box-shadow:0 3px 14px #30201008}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:#f4f2ed;border-radius:14px;padding:13px}.stat small{display:block;color:var(--muted);font-size:12px}.stat strong{font-size:24px;display:block;margin-top:5px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}input{width:100%;font:inherit;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+button{border:0;border-radius:13px;padding:14px 16px;font:600 16px inherit;background:var(--accent);color:white;width:100%;margin-top:13px}button.secondary{background:#ece8e0;color:var(--ink)}.hint{font-size:12px;line-height:1.45;color:var(--muted)}
+canvas{width:100%;height:220px;display:block}.entry{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}.entry:last-child{border:0}.entry small{color:var(--muted)}.empty{color:var(--muted);text-align:center;padding:22px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>My Weight Journey 🌿</h1>
+<p>৩ মাসের morning weight tracker · kg</p>
+<section class="stats">
+ <div class="stat"><small>Latest weight</small><strong id="latest">—</strong></div>
+ <div class="stat"><small>Goal weight</small><strong id="goalShow">57 kg</strong></div>
+ <div class="stat"><small>Change from start</small><strong id="change">—</strong></div>
+ <div class="stat"><small>Remaining to goal</small><strong id="remaining">—</strong></div>
+</section>
+<section class="card">
+ <h3>আজকের weight entry</h3>
+ <label for="date">Date</label><input id="date" type="date">
+ <label for="weight">Morning weight (kg)</label><input id="weight" type="number" min="20" max="300" step="0.1" inputmode="decimal" placeholder="যেমন 63.5">
+ <label for="goal">Goal weight (kg)</label><input id="goal" type="number" min="20" max="300" step="0.1" value="57">
+ <button id="save">Save today's weight</button>
+ <p class="hint">সকালে washroom-এর পর, খাবার বা পানি খাওয়ার আগে একই scale-এ মাপার চেষ্টা করো। একই তারিখে আবার save করলে আগের entry update হবে।</p>
+</section>
+<section class="card">
+ <h3>Progress graph</h3><canvas id="chart" width="900" height="440" aria-label="Weight progress graph"></canvas>
+ <p class="hint">প্রতিটি dot একটি saved morning entry।</p>
+</section>
+<section class="card">
+ <h3>Weight history</h3><div id="history"></div>
+ <button class="secondary" id="export">Download my data (CSV)</button>
+</section>
+<p class="hint">Data এই device-এর browser-এ save থাকে। Browser data clear করলে মুছে যেতে পারে—মাঝে মাঝে CSV backup রাখো।</p>
+</main>
+<script>
+const KEY='my-weight-journey-v1';
+const initial=[
+['2026-11-08',65.7],['2026-11-15',64.2],['2026-11-16',63.8],['2026-11-17',63.8],
+['2026-11-18',64.2],['2026-11-19',64.1],['2026-11-21',64.2],['2026-11-23',63.6],
+['2026-11-27',62.6],['2026-11-29',63.9],['2026-12-02',62.9],['2026-12-03',63.9]
+].map(([date,weight])=>({date,weight}));
+let entries=JSON.parse(localStorage.getItem(KEY)||'null')||initial;
+const $=id=>document.getElementById(id);
+const today=new Date();$('date').value=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+function sorted(){return [...entries].sort((a,b)=>a.date.localeCompare(b.date))}
+function save(){localStorage.setItem(KEY,JSON.stringify(entries))}
+function render(){
+ const data=sorted(), last=data.at(-1), start=data[0], goal=Number($('goal').value)||57;
+ $('goalShow').textContent=goal.toFixed(1)+' kg';
+ $('latest').textContent=last?last.weight.toFixed(1)+' kg':'—';
+ $('change').textContent=last&&start?((start.weight-last.weight)>0?'−':'＋')+Math.abs(start.weight-last.weight).toFixed(1)+' kg':'—';
+ $('remaining').textContent=last?(last.weight-goal).toFixed(1)+' kg':'—';
+ $('history').innerHTML=data.length?data.slice().reverse().map(x=>`<div class="entry"><span>${x.date}</span><b>${x.weight.toFixed(1)} kg</b></div>`).join(''):'<div class="empty">এখনো কোনো entry নেই</div>';
+ draw(data);
+}
+function draw(data){
+ const c=$('chart'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);
+ if(!data.length){ctx.fillStyle='#777168';ctx.font='28px sans-serif';ctx.fillText('Add your first weight',40,210);return}
+ const vals=data.map(x=>x.weight),lo=Math.floor(Math.min(...vals)-1),hi=Math.ceil(Math.max(...vals)+1);
+ const left=65,right=w-25,top=30,bottom=h-55;
+ ctx.strokeStyle='#e9e3da';ctx.fillStyle='#777168';ctx.font='22px sans-serif';ctx.lineWidth=2;
+ for(let i=0;i<=4;i++){let y=top+(bottom-top)*i/4;let v=hi-(hi-lo)*i/4;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();ctx.fillText(v.toFixed(1),8,y+7)}
+ const x=i=>data.length===1?(left+right)/2:left+(right-left)*i/(data.length-1);
+ const y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top);
+ ctx.strokeStyle='#557b65';ctx.lineWidth=5;ctx.beginPath();data.forEach((d,i)=>i?ctx.lineTo(x(i),y(d.weight)):ctx.moveTo(x(i),y(d.weight)));ctx.stroke();
+ data.forEach((d,i)=>{ctx.fillStyle='#557b65';ctx.beginPath();ctx.arc(x(i),y(d.weight),7,0,Math.PI*2);ctx.fill()});
+ ctx.fillStyle='#777168';ctx.font='18px sans-serif';ctx.fillText(data[0].date.slice(5),left,bottom+35);ctx.fillText(data.at(-1).date.slice(5),Math.max(left,right-80),bottom+35);
+}
+$('save').onclick=()=>{const date=$('date').value,weight=Number($('weight').value);if(!date||!Number.isFinite(weight)||weight<20||weight>300){alert('সঠিক date ও weight লিখো।');return}entries=entries.filter(x=>x.date!==date);entries.push({date,weight:Number(weight.toFixed(1))});save();render();$('weight').value='';alert('Weight saved! 🌿')};
+$('goal').onchange=render;
+$('export').onclick=()=>{const rows=['date,weight_kg',...sorted().map(x=>`${x.date},${x.weight}`)].join('\\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows],{type:'text/csv'}));a.download='my-weight-history.csv';a.click();URL.revokeObjectURL(a.href)};
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js');
+render();
+</script>
+</body></html>

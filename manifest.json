@@ -1,0 +1,9 @@
+{
+  "name": "My Weight Journey",
+  "short_name": "My Weight",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f4ef",
+  "theme_color": "#f7f4ef",
+  "icons": []
+}
